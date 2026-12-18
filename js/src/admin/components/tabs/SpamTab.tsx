@@ -1,0 +1,78 @@
+import Alert from 'flarum/common/components/Alert';
+import type Mithril from 'mithril';
+import { levelName } from '../../../common/levels';
+import { t, enabled, defaults } from '../shared';
+import type TrustLevelsPage from '../TrustLevelsPage';
+
+/** Reports that hide a post, who counts, who is put on hold, and upheld reports that drop a level. */
+export default function spamTab(page: TrustLevelsPage): Mithril.Children {
+  const docket = enabled('ernestdefoe-docket');
+  const spam = defaults().spam;
+  const row = (key: string, params: Record<string, any> = {}) => (
+    <div className="Form-group">
+      <label>{t(`spam.${key}`, params)}</label>
+      {page.num(['spam', key], spam[key], String(t(`spam.${key}`, params)))}
+      <p className="helpText">{t(`spam.${key}_help`, params)}</p>
+    </div>
+  );
+  const levelOf = (key: string) => ({ level: levelName(page.get(['spam', key], spam[key])) });
+
+  return (
+    <div className="TrustAdmin-spam">
+      {!enabled('flarum-flags') ? (
+        <Alert type="warning" dismissible={false}>
+          {t('spam.needs_flags')}
+        </Alert>
+      ) : null}
+      {docket ? (
+        <Alert type="info" dismissible={false}>
+          {t('spam.docket')}
+        </Alert>
+      ) : null}
+      {docket ? null : row('flags')}
+      {row('flagger_level', levelOf('flagger_level'))}
+      {row('silence_up_to', levelOf('silence_up_to'))}
+      {enabled('ernestdefoe-gatehouse') ? row('gatehouse_days') : null}
+      {row('drop_flags')}
+      {sweep(page)}
+    </div>
+  );
+}
+
+/** The daily clear-out: StopForumSpam rechecks and posts left waiting for approval. */
+function sweep(page: TrustLevelsPage): Mithril.Children {
+  const d = defaults().sweep;
+  const antiSpam = enabled('fof-anti-spam');
+  const sfsOn = !!page.get(['sweep', 'sfs'], d.sfs);
+  const num = (key: string) => (
+    <div className="Form-group">
+      <label>{t(`spam.sweep.${key}`)}</label>
+      {page.num(['sweep', key], d[key], String(t(`spam.sweep.${key}`)))}
+      <p className="helpText">{t(`spam.sweep.${key}_help`)}</p>
+    </div>
+  );
+
+  return [
+    <h3>{t('spam.sweep.title')}</h3>,
+    <p className="helpText">{t('spam.sweep.intro')}</p>,
+    !antiSpam ? (
+      <Alert type="warning" dismissible={false}>
+        {t('spam.sweep.needs_antispam')}
+      </Alert>
+    ) : null,
+    enabled('flarum-approval') ? num('held_days') : null,
+    <div className="Form-group">
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={sfsOn}
+          disabled={!antiSpam}
+          onchange={(e: Event) => page.set(['sweep', 'sfs'], (e.target as HTMLInputElement).checked ? 1 : 0)}
+        />
+        {t('spam.sweep.sfs')}
+      </label>
+      <p className="helpText">{t('spam.sweep.sfs_help')}</p>
+    </div>,
+    sfsOn ? num('sfs_confidence') : null,
+  ];
+}
